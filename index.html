@@ -164,6 +164,7 @@
       color: var(--muted);
       font-size: 14px;
       margin-top: 2px;
+      min-height: 20px;
     }
 
     .toolbar {
@@ -171,6 +172,43 @@
       flex-wrap: wrap;
       gap: 8px;
       align-items: center;
+    }
+
+    .custom-colors {
+      display: none;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+      gap: 10px;
+    }
+
+    .custom-colors.show {
+      display: grid;
+    }
+
+    .color-field {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--panel-alt);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .color-field input[type="color"] {
+      width: 34px;
+      height: 28px;
+      padding: 0;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      cursor: pointer;
+      flex-shrink: 0;
     }
 
     button, .file-btn, select {
@@ -476,6 +514,7 @@
             <option value="greenpath">Палитра: Зелёная тропа</option>
             <option value="city">Палитра: Город Слёз</option>
             <option value="grimm">Палитра: Кошмар Гримма</option>
+            <option value="custom">Палитра: Свои цвета</option>
           </select>
           <button type="button" class="btn-gold" id="exportBtn">Скачать JSON</button>
           <label class="file-btn">
@@ -484,6 +523,16 @@
           </label>
           <button type="button" class="btn-danger" id="resetBtn">Сброс</button>
         </div>
+      </div>
+      <div class="custom-colors" id="customColorsPanel">
+        <label class="color-field">Фон <input type="color" data-color-key="bg" /></label>
+        <label class="color-field">Свечение <input type="color" data-color-key="bgGlow" /></label>
+        <label class="color-field">Карточки <input type="color" data-color-key="panel" /></label>
+        <label class="color-field">Блоки <input type="color" data-color-key="panelAlt" /></label>
+        <label class="color-field">Рамки <input type="color" data-color-key="line" /></label>
+        <label class="color-field">Заголовки <input type="color" data-color-key="gold" /></label>
+        <label class="color-field">Акцент <input type="color" data-color-key="accent" /></label>
+        <label class="color-field">Текст <input type="color" data-color-key="text" /></label>
       </div>
       <div class="save-status" id="saveStatus">Автосохранение включено</div>
     </header>
@@ -502,7 +551,7 @@
       </div>
 
       <div class="card">
-        <h2>Запасы и ресурсы <span class="hint">Крупные кнопки под телефон</span></h2>
+        <h2>Запасы и ресурсы</h2>
         <div class="resource-list" id="resourcesList"></div>
       </div>
 
@@ -593,7 +642,7 @@
             <textarea id="beltInput" style="min-height: 150px;"></textarea>
           </label>
           <label class="field">
-            Рюкзак и трофеи клептомана
+            Рюкзак и трофеи
             <textarea id="backpackInput" style="min-height: 150px;"></textarea>
           </label>
         </div>
@@ -602,7 +651,7 @@
       <div class="card">
         <h2>
           Арты, карты и находки
-          <label class="file-btn btn-sm">
+          <label class="file-btn">
             + Добавить арт
             <input type="file" id="galleryInput" accept="image/*" hidden />
           </label>
@@ -634,7 +683,7 @@
     </section>
   </div>
 
-  <div class="undo-toast" id="undoToast" role="status" aria-live="polite">
+  <div class="undo-toast" id="undoToast">
     <span id="undoText">Удалено</span>
     <button type="button" class="btn-gold btn-sm" id="undoBtn">Вернуть</button>
   </div>
@@ -642,9 +691,32 @@
   <script>
     const STORAGE_KEY = "bip_ludus_hk_sheet_v1";
 
+    const DEFAULT_CUSTOM_COLORS = {
+      bg: "#130f1f",
+      bgGlow: "#231942",
+      panel: "#1d1730",
+      panelAlt: "#251d3d",
+      line: "#493a73",
+      gold: "#e6c26e",
+      accent: "#b87dff",
+      text: "#f3effa"
+    };
+
+    const CSS_VAR_MAP = {
+      bg: "--bg",
+      bgGlow: "--bg-glow",
+      panel: "--panel",
+      panelAlt: "--panel-alt",
+      line: "--line",
+      gold: "--gold",
+      accent: "--accent",
+      text: "--text"
+    };
+
     const DEFAULT_SHEET = {
-      version: 2,
+      version: 3,
       theme: "observia",
+      customColors: { ...DEFAULT_CUSTOM_COLORS },
       portrait: "",
       passport: {
         name: "Бип «Людус»",
@@ -736,16 +808,22 @@
       if (Array.isArray(saved.pathsList)) {
         pathsList = saved.pathsList;
       } else if (saved.paths && typeof saved.paths === "object") {
-        pathsList = [
-          { name: "Путь Иглы", rank: saved.paths.needleRank || "", notes: saved.paths.notes || "" },
-          { name: "Путь Кошмаров", rank: saved.paths.nightmareRank || "", notes: "" },
-          { name: "Фокусник", rank: saved.paths.magicianRank || "", notes: "" }
-        ];
+        pathsList = [];
+        if (saved.paths.needleRank || saved.paths.notes) {
+          pathsList.push({ name: "Путь Иглы", rank: saved.paths.needleRank || "", notes: saved.paths.notes || "" });
+        }
+        if (saved.paths.nightmareRank) {
+          pathsList.push({ name: "Путь Кошмаров", rank: saved.paths.nightmareRank || "", notes: "" });
+        }
+        if (saved.paths.magicianRank) {
+          pathsList.push({ name: "Умение", rank: saved.paths.magicianRank || "", notes: "" });
+        }
       }
       return {
         ...base,
         ...saved,
         theme: saved.theme || base.theme,
+        customColors: { ...DEFAULT_CUSTOM_COLORS, ...(saved.customColors || {}) },
         portrait: typeof saved.portrait === "string" ? saved.portrait : "",
         passport: { ...base.passport, ...(saved.passport || {}) },
         bag: { ...base.bag, ...(saved.bag || {}) },
@@ -832,9 +910,40 @@
       }
     }
 
+    function getContrastText(hex) {
+      const clean = (hex || "").replace("#", "");
+      if (clean.length !== 6) return "#140d24";
+      const r = parseInt(clean.slice(0, 2), 16);
+      const g = parseInt(clean.slice(2, 4), 16);
+      const b = parseInt(clean.slice(4, 6), 16);
+      const brightness = (r * 299 + g * 587 + b * 114) / 1000;
+      return brightness > 145 ? "#121018" : "#f7f5fc";
+    }
+
     function applyTheme() {
       const theme = sheet.theme || "observia";
-      document.documentElement.setAttribute("data-theme", theme);
+      const root = document.documentElement;
+      const customPanel = document.getElementById("customColorsPanel");
+      root.setAttribute("data-theme", theme);
+
+      if (theme === "custom") {
+        customPanel.classList.add("show");
+        const colors = { ...DEFAULT_CUSTOM_COLORS, ...(sheet.customColors || {}) };
+        Object.entries(CSS_VAR_MAP).forEach(([key, cssVar]) => {
+          root.style.setProperty(cssVar, colors[key]);
+        });
+        root.style.setProperty("--accent-text", getContrastText(colors.accent));
+        root.style.setProperty("--muted", colors.text + "b3");
+        document.querySelectorAll("[data-color-key]").forEach((picker) => {
+          picker.value = colors[picker.dataset.colorKey] || DEFAULT_CUSTOM_COLORS[picker.dataset.colorKey];
+        });
+      } else {
+        customPanel.classList.remove("show");
+        Object.values(CSS_VAR_MAP).forEach((cssVar) => root.style.removeProperty(cssVar));
+        root.style.removeProperty("--accent-text");
+        root.style.removeProperty("--muted");
+      }
+
       document.getElementById("themeSelect").value = theme;
     }
 
@@ -846,7 +955,7 @@
       } catch {
         document.getElementById("saveStatus").textContent = "Память браузера заполнена — убери лишние арты или скачай JSON";
       }
-      document.getElementById("titleName").textContent = sheet.passport.name || "Без имени";
+      document.getElementById("titleName").textContent = (sheet.passport.name || "").trim() || "Новый персонаж";
       document.getElementById("titleMeta").textContent = sheet.passport.species || "";
     }
 
@@ -875,7 +984,7 @@
 
     function renderAll() {
       applyTheme();
-      document.getElementById("titleName").textContent = sheet.passport.name || "Без имени";
+      document.getElementById("titleName").textContent = (sheet.passport.name || "").trim() || "Новый персонаж";
       document.getElementById("titleMeta").textContent = sheet.passport.species || "";
 
       const portraitBox = document.getElementById("portraitBox");
@@ -934,10 +1043,10 @@
           renderAll();
         });
 
-        const curIn = makeInput(res.current, v => { res.current = v; }, "0", "number");
+        const curIn = makeInput(res.current, v => { res.current = v; }, "", "number");
         const slash = document.createElement("span");
         slash.textContent = "/";
-        const maxIn = makeInput(res.max, v => { res.max = v; }, "0", "number");
+        const maxIn = makeInput(res.max, v => { res.max = v; }, "", "number");
 
         const plus = document.createElement("button");
         plus.type = "button";
@@ -1135,6 +1244,16 @@
       saveSheet();
     });
 
+    document.querySelectorAll("[data-color-key]").forEach((picker) => {
+      picker.addEventListener("input", (e) => {
+        if (!sheet.customColors) sheet.customColors = { ...DEFAULT_CUSTOM_COLORS };
+        sheet.customColors[picker.dataset.colorKey] = e.target.value;
+        sheet.theme = "custom";
+        applyTheme();
+        saveSheet();
+      });
+    });
+
     document.getElementById("portraitInput").addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -1212,11 +1331,12 @@
     });
 
     document.getElementById("exportBtn").addEventListener("click", () => {
+      const slug = (sheet.passport.name || "character").trim().toLowerCase().replace(/[^a-zа-яё0-9]+/gi, "-").replace(/^-|-$/g, "") || "character";
       const blob = new Blob([JSON.stringify(sheet, null, 2)], { type: "application/json" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = "bip-ludus-sheet.json";
+      a.download = slug + "-sheet.json";
       a.click();
       URL.revokeObjectURL(url);
     });
@@ -1236,7 +1356,7 @@
     });
 
     document.getElementById("resetBtn").addEventListener("click", () => {
-      if (!confirm("Точно сбросить весь лист к стартовым значениям?")) return;
+      if (!confirm("Точно очистить весь лист?")) return;
       const previousSheet = clone(sheet);
       sheet = clone(DEFAULT_SHEET);
       saveSheet();
